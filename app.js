@@ -4,7 +4,6 @@ const party = {
   location: "The Grove",
 };
 
-const storageKey = "ufc335-party-rsvps";
 const form = document.querySelector("#rsvp-form");
 const nameInput = document.querySelector("#guest-name");
 const statusInput = document.querySelector("#guest-status");
@@ -13,41 +12,41 @@ const list = document.querySelector("#guest-list");
 const count = document.querySelector("#guest-count");
 const total = document.querySelector("#rsvp-total");
 const message = document.querySelector("#form-message");
+const submitButton = form.querySelector('button[type="submit"]');
 
 document.querySelector("#event-date").textContent = party.date;
 document.querySelector("#event-time").textContent = party.time;
 document.querySelector("#event-location").textContent = party.location;
 
-function readRsvps() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
-    if (!Array.isArray(saved)) return [];
-    return saved.filter((entry) =>
-      entry &&
-      typeof entry.name === "string" &&
-      ["yes", "maybe", "no"].includes(entry.status) &&
-      Number.isInteger(entry.partySize) &&
-      entry.partySize > 0
-    );
-  } catch (error) {
-    console.error("Could not read saved RSVPs.", error);
-    return [];
-  }
+function showRsvpListMessage(text) {
+  count.textContent = "—";
+  total.textContent = "RSVPS UNAVAILABLE";
+  list.replaceChildren();
+
+  const item = document.createElement("li");
+  item.className = "empty-list";
+  item.textContent = text;
+  list.append(item);
 }
 
-function saveRsvps(rsvps) {
+async function renderRsvps() {
+  let rsvps;
   try {
-    localStorage.setItem(storageKey, JSON.stringify(rsvps));
-    return true;
+    const response = await fetch("/api/rsvps");
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Request failed.");
+    if (!Array.isArray(result.rsvps)) throw new Error("Invalid RSVP response.");
+    rsvps = result.rsvps.map((entry) => ({
+      name: entry.name,
+      status: entry.status,
+      partySize: entry.party_size,
+    }));
   } catch (error) {
-    console.error("Could not save RSVP.", error);
-    message.textContent = "Could not save your RSVP in this browser. Check storage settings and try again.";
-    return false;
+    console.error("Could not load RSVPs.", error);
+    showRsvpListMessage("Could not load RSVPs. Please refresh the page.");
+    return;
   }
-}
 
-function renderRsvps() {
-  const rsvps = readRsvps();
   const attending = rsvps
     .filter((entry) => entry.status === "yes")
     .reduce((sum, entry) => sum + entry.partySize, 0);
@@ -80,31 +79,48 @@ function renderRsvps() {
   }
 }
 
-form.addEventListener("submit", (event) => {
+form.addEventListener("submit", async (event) => {
   event.preventDefault();
   message.textContent = "";
 
   const name = nameInput.value.trim();
   const partySize = Number(partySizeInput.value);
-  if (!name || !Number.isInteger(partySize) || partySize < 1) {
+  if (
+    !name ||
+    !Number.isInteger(partySize) ||
+    partySize < 1 ||
+    !["yes", "maybe", "no"].includes(statusInput.value)
+  ) {
     message.textContent = "Add your name and a valid crew size to RSVP.";
     return;
   }
 
-  const rsvps = readRsvps();
-  const existing = rsvps.findIndex((entry) => entry.name.toLocaleLowerCase() === name.toLocaleLowerCase());
-  const rsvp = { name, status: statusInput.value, partySize };
-  if (existing === -1) {
-    rsvps.push(rsvp);
-  } else {
-    rsvps[existing] = rsvp;
-  }
+  submitButton.disabled = true;
+  message.textContent = "Saving your RSVP...";
 
-  if (!saveRsvps(rsvps)) return;
-  renderRsvps();
-  form.reset();
-  partySizeInput.value = "1";
-  message.textContent = "RSVP saved. See you on fight night.";
+  try {
+    const response = await fetch("/api/rsvps", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        status: statusInput.value,
+        partySize,
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Request failed.");
+
+    form.reset();
+    partySizeInput.value = "1";
+    await renderRsvps();
+    message.textContent = "RSVP saved. See you on fight night.";
+  } catch (error) {
+    console.error("Could not submit RSVP.", error);
+    message.textContent = "Could not save your RSVP. Please try again.";
+  } finally {
+    submitButton.disabled = false;
+  }
 });
 
 const fightIntro = document.querySelector("#fight-intro");
@@ -219,4 +235,4 @@ skipIntroButton.focus({ preventScroll: true });
 void ringBell();
 introFadeTimer = window.setTimeout(closeFightIntro, 1000);
 
-renderRsvps();
+void renderRsvps();
