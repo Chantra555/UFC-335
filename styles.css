@@ -406,6 +406,22 @@ p {
   font-size: 11px;
 }
 
+.event-detail-card .detail-link,
+.event-detail-card .event-contact a {
+  color: #d3ceca;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.event-detail-card .detail-link:hover,
+.event-detail-card .event-contact a:hover {
+  color: var(--red);
+}
+
+.event-detail-card .event-contact {
+  margin-top: 8px;
+}
+
 .detail-label {
   margin: 1px 0 4px;
   color: var(--muted);
